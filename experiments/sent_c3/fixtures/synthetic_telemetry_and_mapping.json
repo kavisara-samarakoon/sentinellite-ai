@@ -1,0 +1,319 @@
+{
+  "description": "Synthetic telemetry envelopes, separated wire-request and transformed-storage records, freshness cases, and KQL duplicate/conflict/invalid outcomes for SENT-C3-P01-FU01.",
+  "fixed_clock_utc": "2026-11-28T00:00:00Z",
+  "query_window_days": 7,
+  "envelopes": {
+    "empty": {
+      "schema_version": 1,
+      "output_type": "sentinellite_telemetry",
+      "export_id": "11111111-1111-4111-8111-111111111111",
+      "exported_at": "2026-11-28T00:00:00Z",
+      "alert_count": 0,
+      "groups": []
+    },
+    "multi_group": {
+      "schema_version": 1,
+      "output_type": "sentinellite_telemetry",
+      "export_id": "22222222-2222-4222-8222-222222222222",
+      "exported_at": "2026-11-28T00:00:00Z",
+      "alert_count": 4,
+      "groups": [
+        {
+          "rule_id": "AUTH-001",
+          "severity": "medium",
+          "risk_level": "medium",
+          "count": 3
+        },
+        {
+          "rule_id": "FIM-004",
+          "severity": "high",
+          "risk_level": "critical",
+          "count": 1
+        }
+      ]
+    },
+    "independent_equivalent_counts": {
+      "schema_version": 1,
+      "output_type": "sentinellite_telemetry",
+      "export_id": "33333333-3333-4333-8333-333333333333",
+      "exported_at": "2026-11-27T00:00:00Z",
+      "alert_count": 4,
+      "groups": [
+        {
+          "rule_id": "AUTH-001",
+          "severity": "medium",
+          "risk_level": "medium",
+          "count": 3
+        },
+        {
+          "rule_id": "FIM-004",
+          "severity": "high",
+          "risk_level": "critical",
+          "count": 1
+        }
+      ]
+    },
+    "single_export": {
+      "schema_version": 1,
+      "output_type": "sentinellite_telemetry",
+      "export_id": "44444444-4444-4444-8444-444444444444",
+      "exported_at": "2026-11-26T00:00:00Z",
+      "alert_count": 2,
+      "groups": [
+        {
+          "rule_id": "PROC-001",
+          "severity": "low",
+          "risk_level": "low",
+          "count": 2
+        }
+      ]
+    }
+  },
+  "wire_request_records": {
+    "empty": {
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "11111111-1111-4111-8111-111111111111",
+      "ExportedAt": "2026-11-28T00:00:00Z",
+      "AlertCount": 0,
+      "Groups": []
+    },
+    "multi_group": {
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "22222222-2222-4222-8222-222222222222",
+      "ExportedAt": "2026-11-28T00:00:00Z",
+      "AlertCount": 4,
+      "Groups": [
+        {
+          "rule_id": "AUTH-001",
+          "severity": "medium",
+          "risk_level": "medium",
+          "count": 3
+        },
+        {
+          "rule_id": "FIM-004",
+          "severity": "high",
+          "risk_level": "critical",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "transformed_storage_records": {
+    "empty": {
+      "TimeGenerated": "2026-11-28T00:00:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "11111111-1111-4111-8111-111111111111",
+      "ExportedAt": "2026-11-28T00:00:00Z",
+      "AlertCount": 0,
+      "Groups": []
+    },
+    "multi_group": {
+      "TimeGenerated": "2026-11-28T00:00:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "22222222-2222-4222-8222-222222222222",
+      "ExportedAt": "2026-11-28T00:00:00Z",
+      "AlertCount": 4,
+      "Groups": [
+        {
+          "rule_id": "AUTH-001",
+          "severity": "medium",
+          "risk_level": "medium",
+          "count": 3
+        },
+        {
+          "rule_id": "FIM-004",
+          "severity": "high",
+          "risk_level": "critical",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "freshness_boundary_cases": [
+    {"label": "exact_24h_age_allowed", "exported_at": "2026-11-27T00:00:00Z", "live_eligible": true},
+    {"label": "stale_24h_plus_1s_rejected", "exported_at": "2026-11-26T23:59:59Z", "live_eligible": false},
+    {"label": "exact_5m_future_skew_allowed", "exported_at": "2026-11-28T00:05:00Z", "live_eligible": true},
+    {"label": "future_5m_plus_1s_rejected", "exported_at": "2026-11-28T00:05:01Z", "live_eligible": false}
+  ],
+  "kql_simulation_stored_rows": [
+    {
+      "label": "empty_single",
+      "TimeGenerated": "2026-11-28T00:00:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "11111111-1111-4111-8111-111111111111",
+      "ExportedAt": "2026-11-28T00:00:00Z",
+      "AlertCount": 0,
+      "Groups": []
+    },
+    {
+      "label": "multi_group_original",
+      "TimeGenerated": "2026-11-28T00:00:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "22222222-2222-4222-8222-222222222222",
+      "ExportedAt": "2026-11-28T00:00:00Z",
+      "AlertCount": 4,
+      "Groups": [
+        {"rule_id": "AUTH-001", "severity": "medium", "risk_level": "medium", "count": 3},
+        {"rule_id": "FIM-004", "severity": "high", "risk_level": "critical", "count": 1}
+      ]
+    },
+    {
+      "label": "multi_group_reordered_property_bag_keys",
+      "TimeGenerated": "2026-11-28T00:00:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "22222222-2222-4222-8222-222222222222",
+      "ExportedAt": "2026-11-28T00:00:00Z",
+      "AlertCount": 4,
+      "Groups": [
+        {"count": 3, "risk_level": "medium", "severity": "medium", "rule_id": "AUTH-001"},
+        {"count": 1, "risk_level": "critical", "severity": "high", "rule_id": "FIM-004"}
+      ]
+    },
+    {
+      "label": "independent_equivalent_counts",
+      "TimeGenerated": "2026-11-27T00:00:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "33333333-3333-4333-8333-333333333333",
+      "ExportedAt": "2026-11-27T00:00:00Z",
+      "AlertCount": 4,
+      "Groups": [
+        {"rule_id": "AUTH-001", "severity": "medium", "risk_level": "medium", "count": 3},
+        {"rule_id": "FIM-004", "severity": "high", "risk_level": "critical", "count": 1}
+      ]
+    },
+    {
+      "label": "single_export",
+      "TimeGenerated": "2026-11-26T00:00:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "44444444-4444-4444-8444-444444444444",
+      "ExportedAt": "2026-11-26T00:00:00Z",
+      "AlertCount": 2,
+      "Groups": [
+        {"rule_id": "PROC-001", "severity": "low", "risk_level": "low", "count": 2}
+      ]
+    },
+    {
+      "label": "conflict_changed_exported_at_a",
+      "TimeGenerated": "2026-11-28T00:01:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "55555555-5555-4555-8555-555555555555",
+      "ExportedAt": "2026-11-28T00:01:00Z",
+      "AlertCount": 1,
+      "Groups": [
+        {"rule_id": "NET-001", "severity": "medium", "risk_level": "medium", "count": 1}
+      ]
+    },
+    {
+      "label": "conflict_changed_exported_at_b",
+      "TimeGenerated": "2026-11-28T00:02:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "55555555-5555-4555-8555-555555555555",
+      "ExportedAt": "2026-11-28T00:02:00Z",
+      "AlertCount": 1,
+      "Groups": [
+        {"rule_id": "NET-001", "severity": "medium", "risk_level": "medium", "count": 1}
+      ]
+    },
+    {
+      "label": "conflict_changed_groups_same_count_a",
+      "TimeGenerated": "2026-11-28T00:03:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "66666666-6666-4666-8666-666666666666",
+      "ExportedAt": "2026-11-28T00:03:00Z",
+      "AlertCount": 2,
+      "Groups": [
+        {"rule_id": "NET-001", "severity": "medium", "risk_level": "medium", "count": 2}
+      ]
+    },
+    {
+      "label": "conflict_changed_groups_same_count_b",
+      "TimeGenerated": "2026-11-28T00:03:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "66666666-6666-4666-8666-666666666666",
+      "ExportedAt": "2026-11-28T00:03:00Z",
+      "AlertCount": 2,
+      "Groups": [
+        {"rule_id": "NET-002", "severity": "high", "risk_level": "high", "count": 2}
+      ]
+    },
+    {
+      "label": "invalid_stored_schema_v2",
+      "TimeGenerated": "2026-11-28T00:04:00Z",
+      "SchemaVersion": 2,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "77777777-7777-4777-8777-777777777777",
+      "ExportedAt": "2026-11-28T00:04:00Z",
+      "AlertCount": 5,
+      "Groups": [
+        {"rule_id": "AUTH-001", "severity": "low", "risk_level": "low", "count": 5}
+      ]
+    },
+    {
+      "label": "invalid_plus_valid_same_id_valid",
+      "TimeGenerated": "2026-11-28T00:05:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "88888888-8888-4888-8888-888888888888",
+      "ExportedAt": "2026-11-28T00:05:00Z",
+      "AlertCount": 1,
+      "Groups": [
+        {"rule_id": "AUTH-002", "severity": "low", "risk_level": "low", "count": 1}
+      ]
+    },
+    {
+      "label": "invalid_plus_valid_same_id_invalid",
+      "TimeGenerated": "2026-11-28T00:05:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "88888888-8888-4888-8888-888888888888",
+      "ExportedAt": "2026-11-28T00:05:00Z",
+      "AlertCount": -3,
+      "Groups": []
+    },
+    {
+      "label": "outside_7d_query_window_conflict_copy",
+      "TimeGenerated": "2026-11-10T00:00:00Z",
+      "SchemaVersion": 1,
+      "OutputType": "sentinellite_telemetry",
+      "ExportId": "44444444-4444-4444-8444-444444444444",
+      "ExportedAt": "2026-11-26T00:00:00Z",
+      "AlertCount": 99,
+      "Groups": [
+        {"rule_id": "PROC-001", "severity": "critical", "risk_level": "critical", "count": 99}
+      ]
+    }
+  ],
+  "expected_kql_outcomes_within_7d_window": {
+    "integrity_by_export_id": {
+      "11111111-1111-4111-8111-111111111111": {"ingested_rows": 1, "distinct_variants": 1, "invalid_variants": 0, "status": "single"},
+      "22222222-2222-4222-8222-222222222222": {"ingested_rows": 2, "distinct_variants": 1, "invalid_variants": 0, "status": "identical-replay"},
+      "33333333-3333-4333-8333-333333333333": {"ingested_rows": 1, "distinct_variants": 1, "invalid_variants": 0, "status": "single"},
+      "44444444-4444-4444-8444-444444444444": {"ingested_rows": 1, "distinct_variants": 1, "invalid_variants": 0, "status": "single"},
+      "55555555-5555-4555-8555-555555555555": {"ingested_rows": 2, "distinct_variants": 2, "invalid_variants": 0, "status": "conflicting-export-id"},
+      "66666666-6666-4666-8666-666666666666": {"ingested_rows": 2, "distinct_variants": 2, "invalid_variants": 0, "status": "conflicting-export-id"},
+      "77777777-7777-4777-8777-777777777777": {"ingested_rows": 1, "distinct_variants": 1, "invalid_variants": 1, "status": "invalid-stored-record"},
+      "88888888-8888-4888-8888-888888888888": {"ingested_rows": 2, "distinct_variants": 2, "invalid_variants": 1, "status": "conflicting-export-id"}
+    },
+    "conflict_free_exports": 4,
+    "conflict_free_empty_exports": 1,
+    "total_conflict_free_alerts": 10,
+    "conflict_free_group_totals": [
+      {"rule_id": "AUTH-001", "severity": "medium", "risk_level": "medium", "conflict_free_alerts": 6},
+      {"rule_id": "FIM-004", "severity": "high", "risk_level": "critical", "conflict_free_alerts": 2},
+      {"rule_id": "PROC-001", "severity": "low", "risk_level": "low", "conflict_free_alerts": 2}
+    ]
+  }
+}

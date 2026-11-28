@@ -1,0 +1,153 @@
+// SentinelLite AI — Duplicate-, Conflict-, & Invalid-Record-Aware KQL Design (SENT-C3)
+// Design candidates only; all queries below remain UNEXECUTED against live Azure.
+//
+// Trust boundary notes:
+// - "ConflictFreeEnvelopes" denotes records that pass Azure-side defensive checks and
+//   have no conflicting payload variants within QueryWindow. It does NOT prove
+//   cryptographic authenticity or complete local telemetry contract compliance.
+// - DCR projection alone does not enforce the full local telemetry contract.
+// - Duplicate copies or conflicting variants outside QueryWindow cannot be detected.
+// - Each section below is independently executable with its own declarations.
+
+// -----------------------------------------------------------------------------
+// 1. Export-Level Audit (Independently Executable)
+//    Surfaces invalid rows, identical replays, and conflicting ExportIds.
+// -----------------------------------------------------------------------------
+let QueryWindow = 7d;
+let Uuid4Pattern = @"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(QueryWindow)
+| extend
+    GroupCountLength = coalesce(array_length(Groups), -1),
+    ParsedExportedAt = todatetime(ExportedAt),
+    CanonicalGroupsJson = dynamic_to_json(Groups)
+| extend IsStructurallyValid = (
+    SchemaVersion == 1
+    and OutputType == "sentinellite_telemetry"
+    and ExportId matches regex Uuid4Pattern
+    and isnotnull(ParsedExportedAt)
+    and AlertCount >= 0 and AlertCount <= 1000
+    and GroupCountLength >= 0 and GroupCountLength <= 128
+    and ((AlertCount == 0 and GroupCountLength == 0) or (AlertCount > 0 and GroupCountLength > 0))
+)
+| summarize
+    VariantRowCount = count(),
+    LatestTimeGenerated = max(TimeGenerated)
+    by ExportId, IsStructurallyValid, SchemaVersion, OutputType, ExportedAt, AlertCount, CanonicalGroupsJson
+| summarize
+    IngestedRowCount = sum(VariantRowCount),
+    DistinctPayloadVariants = count(),
+    InvalidVariantCount = countif(not(IsStructurallyValid)),
+    LatestTimeGenerated = max(LatestTimeGenerated)
+    by ExportId
+| extend IntegrityStatus = case(
+    DistinctPayloadVariants > 1, "conflicting-export-id",
+    InvalidVariantCount > 0, "invalid-stored-record",
+    IngestedRowCount == 1, "single",
+    "identical-replay"
+)
+| order by ExportId asc;
+
+// -----------------------------------------------------------------------------
+// 2. Conflict-Free Export-Level Statistics (Independently Executable)
+//    Retains empty exports (AlertCount == 0) separately from group expansion.
+// -----------------------------------------------------------------------------
+let QueryWindow = 7d;
+let Uuid4Pattern = @"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+let WindowRows = SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(QueryWindow)
+| extend
+    GroupCountLength = coalesce(array_length(Groups), -1),
+    ParsedExportedAt = todatetime(ExportedAt),
+    CanonicalGroupsJson = dynamic_to_json(Groups)
+| extend IsStructurallyValid = (
+    SchemaVersion == 1
+    and OutputType == "sentinellite_telemetry"
+    and ExportId matches regex Uuid4Pattern
+    and isnotnull(ParsedExportedAt)
+    and AlertCount >= 0 and AlertCount <= 1000
+    and GroupCountLength >= 0 and GroupCountLength <= 128
+    and ((AlertCount == 0 and GroupCountLength == 0) or (AlertCount > 0 and GroupCountLength > 0))
+);
+let AllVariants = WindowRows
+| summarize CopyCount = count() by ExportId, IsStructurallyValid, SchemaVersion, OutputType, ExportedAt, AlertCount, CanonicalGroupsJson;
+let ExcludedIds = AllVariants
+| summarize VariantCount = count(), InvalidCount = countif(not(IsStructurallyValid)) by ExportId
+| where VariantCount > 1 or InvalidCount > 0
+| project ExportId;
+let ConflictFreeEnvelopes = AllVariants
+| join kind=leftanti (ExcludedIds) on ExportId;
+ConflictFreeEnvelopes
+| summarize
+    ConflictFreeExports = count(),
+    ConflictFreeEmptyExports = countif(AlertCount == 0),
+    TotalConflictFreeAlerts = sum(AlertCount);
+
+// -----------------------------------------------------------------------------
+// 3. Conflict-Free Group-Level Totals (Independently Executable)
+//    Deduplicates ConflictFreeEnvelopes BEFORE expanding Groups via mv-expand.
+// -----------------------------------------------------------------------------
+let QueryWindow = 7d;
+let Uuid4Pattern = @"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+let WindowRows = SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(QueryWindow)
+| extend
+    GroupCountLength = coalesce(array_length(Groups), -1),
+    ParsedExportedAt = todatetime(ExportedAt),
+    CanonicalGroupsJson = dynamic_to_json(Groups)
+| extend IsStructurallyValid = (
+    SchemaVersion == 1
+    and OutputType == "sentinellite_telemetry"
+    and ExportId matches regex Uuid4Pattern
+    and isnotnull(ParsedExportedAt)
+    and AlertCount >= 0 and AlertCount <= 1000
+    and GroupCountLength >= 0 and GroupCountLength <= 128
+    and ((AlertCount == 0 and GroupCountLength == 0) or (AlertCount > 0 and GroupCountLength > 0))
+);
+let AllVariants = WindowRows
+| summarize Groups = take_any(Groups) by ExportId, IsStructurallyValid, SchemaVersion, OutputType, ExportedAt, AlertCount, CanonicalGroupsJson;
+let ExcludedIds = AllVariants
+| summarize VariantCount = count(), InvalidCount = countif(not(IsStructurallyValid)) by ExportId
+| where VariantCount > 1 or InvalidCount > 0
+| project ExportId;
+let ConflictFreeEnvelopes = AllVariants
+| join kind=leftanti (ExcludedIds) on ExportId;
+ConflictFreeEnvelopes
+| mv-expand Group = Groups
+| extend
+    RuleId = tostring(Group.rule_id),
+    Severity = tostring(Group.severity),
+    RiskLevel = tostring(Group.risk_level),
+    GroupCount = toint(Group.count)
+| summarize ConflictFreeAlerts = sum(GroupCount) by RuleId, Severity, RiskLevel
+| order by RuleId asc, Severity asc, RiskLevel asc;
+
+// -----------------------------------------------------------------------------
+// 4. Invalid / Unsupported Stored Record Inspection (Independently Executable)
+// -----------------------------------------------------------------------------
+let QueryWindow = 7d;
+let Uuid4Pattern = @"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(QueryWindow)
+| extend
+    GroupCountLength = coalesce(array_length(Groups), -1),
+    ParsedExportedAt = todatetime(ExportedAt)
+| where not(
+    SchemaVersion == 1
+    and OutputType == "sentinellite_telemetry"
+    and ExportId matches regex Uuid4Pattern
+    and isnotnull(ParsedExportedAt)
+    and AlertCount >= 0 and AlertCount <= 1000
+    and GroupCountLength >= 0 and GroupCountLength <= 128
+    and ((AlertCount == 0 and GroupCountLength == 0) or (AlertCount > 0 and GroupCountLength > 0))
+)
+| project TimeGenerated, ExportId, SchemaVersion, OutputType, ExportedAt, AlertCount, GroupCountLength
+| order by TimeGenerated desc;
+
+// -----------------------------------------------------------------------------
+// 5. Observed Cost Verification Query (Independently Executable)
+// -----------------------------------------------------------------------------
+let CostWindow = 24h;
+SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(CostWindow)
+| summarize Rows = count(), BilledBytes = sum(_BilledSize) by _IsBillable;

@@ -23,6 +23,10 @@ CURRENT_DOCUMENTS = (
     PROJECT_ROOT / "docs/cloud/telemetry-design.md",
     PROJECT_ROOT / "docs/cloud/telemetry-threat-model.md",
     PROJECT_ROOT / "docs/cloud/telemetry-implementation-plan.md",
+    PROJECT_ROOT / "docs/cloud/azure-ingestion-design.md",
+    PROJECT_ROOT / "docs/cloud/azure-ingestion-threat-model.md",
+    PROJECT_ROOT / "docs/cloud/azure-ingestion-implementation-plan.md",
+    PROJECT_ROOT / "docs/cloud/azure-ingestion-infrastructure-handoff.md",
     PROJECT_ROOT / "docs/integrations/arm-secnet.md",
     PROJECT_ROOT / "tests/fixtures/report_schema/README.md",
 )
@@ -331,3 +335,47 @@ def test_telemetry_design_docs_define_contract_limits_and_azure_boundaries() -> 
     assert "write_telemetry_file()" in contracts
     assert "offline telemetry exports" in security.lower()
     assert "minimization is not anonymization" in " ".join(security.lower().split())
+
+
+def test_azure_ingestion_design_docs_and_kql_contract() -> None:
+    design = (PROJECT_ROOT / "docs/cloud/azure-ingestion-design.md").read_text(
+        encoding="utf-8"
+    )
+    threat = (PROJECT_ROOT / "docs/cloud/azure-ingestion-threat-model.md").read_text(
+        encoding="utf-8"
+    )
+    plan = (PROJECT_ROOT / "docs/cloud/azure-ingestion-implementation-plan.md").read_text(
+        encoding="utf-8"
+    )
+    handoff = (
+        PROJECT_ROOT / "docs/cloud/azure-ingestion-infrastructure-handoff.md"
+    ).read_text(encoding="utf-8")
+    kql = (PROJECT_ROOT / "docs/cloud/azure-ingestion-queries.kql").read_text(
+        encoding="utf-8"
+    )
+
+    assert "3913510d-42f4-4e42-8a64-420c390055eb" in design
+    assert "https://monitor.azure.com/.default" in design
+    assert "ManagedIdentityCredential" in design
+    assert "DefaultAzureCredential" in design
+    assert "1.4.0b0" not in design
+    assert "IDENTITY_ENDPOINT" in design
+    assert "HTTP_PROXY" in design
+    assert "204 No Content" in design
+    assert "Content-Encoding: gzip" in design
+    assert "submission-outcome-unknown" in design
+    assert "Groups = Groups" in design
+    assert "todynamic(" not in design
+    assert "SentinelLiteTelemetry_CL" in design
+    assert "Custom-SentinelLiteTelemetryV1" in design
+    assert "256 KiB" in design
+    assert "32 KiB" in design
+    assert "24 hours" in design
+    assert "dynamic_to_json(Groups)" in kql
+    assert "ConflictFreeEnvelopes" in kql
+    assert "TrustedEnvelopes" not in kql
+    assert "dcount(" not in kql
+    assert "submission-outcome-unknown" in threat
+    assert "separate MASTER authorization" in plan
+    assert "ARM-SecNet owns all Azure provisioning" in handoff
+    assert "100" in handoff and "10 KiB" in handoff and "_BilledSize" in handoff
