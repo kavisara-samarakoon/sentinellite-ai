@@ -11,3 +11,6 @@ SENT-C3-P01 / FU01.
   no network calls.
 - **Synthetic only & unexecuted against live Azure:** All KQL outcomes are offline
   design expectations; live KQL execution awaits authorized Azure provisioning.
+- **P03-G01 fixtures:** The original 13 rows retain their separate expected results.
+  Adversarial cases cover typed counts, invalid groups, and whole-identity exclusion.
+  The Python model tests synthetic values more directly than typed Azure columns can.

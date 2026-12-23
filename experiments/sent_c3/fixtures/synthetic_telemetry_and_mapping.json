@@ -315,5 +315,382 @@
       {"rule_id": "FIM-004", "severity": "high", "risk_level": "critical", "conflict_free_alerts": 2},
       {"rule_id": "PROC-001", "severity": "low", "risk_level": "low", "conflict_free_alerts": 2}
     ]
-  }
+  },
+  "kql_adversarial_structure_cases": [
+    {
+      "label": "null-alert-count",
+      "valid": false,
+      "row_changes": {
+        "AlertCount": null
+      }
+    },
+    {
+      "label": "boolean-alert-count",
+      "valid": false,
+      "row_changes": {
+        "AlertCount": true
+      }
+    },
+    {
+      "label": "float-alert-count",
+      "valid": false,
+      "row_changes": {
+        "AlertCount": 4.0
+      }
+    },
+    {
+      "label": "text-alert-count",
+      "valid": false,
+      "row_changes": {
+        "AlertCount": "4"
+      }
+    },
+    {
+      "label": "too-large-alert-count",
+      "valid": false,
+      "row_changes": {
+        "AlertCount": 1001
+      }
+    },
+    {
+      "label": "null-groups",
+      "valid": false,
+      "row_changes": {
+        "Groups": null
+      }
+    },
+    {
+      "label": "not-an-array",
+      "valid": false,
+      "row_changes": {
+        "Groups": {}
+      }
+    },
+    {
+      "label": "null-group",
+      "valid": false,
+      "row_changes": {
+        "Groups": [
+          null
+        ]
+      }
+    },
+    {
+      "label": "invalid-utc-calendar",
+      "valid": false,
+      "row_changes": {
+        "ExportedAt": "2026-02-30T00:00:00Z"
+      }
+    },
+    {
+      "label": "noncanonical-utc-offset",
+      "valid": false,
+      "row_changes": {
+        "ExportedAt": "2026-11-28T00:00:00+00:00"
+      }
+    },
+    {
+      "label": "uppercase-uuid",
+      "valid": false,
+      "row_changes": {
+        "ExportId": "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"
+      }
+    },
+    {
+      "label": "not-v4",
+      "valid": false,
+      "row_changes": {
+        "ExportId": "aaaaaaaa-aaaa-1aaa-8aaa-aaaaaaaaaaaa"
+      }
+    },
+    {
+      "label": "incorrect-output-type",
+      "valid": false,
+      "row_changes": {
+        "OutputType": "sentinellite_notification_summary"
+      }
+    },
+    {
+      "label": "null-schema",
+      "valid": false,
+      "row_changes": {
+        "SchemaVersion": null
+      }
+    },
+    {
+      "label": "unknown-rule",
+      "valid": false,
+      "group_changes": {
+        "rule_id": "AUTH-999"
+      }
+    },
+    {
+      "label": "invalid-severity",
+      "valid": false,
+      "group_changes": {
+        "severity": "warn"
+      }
+    },
+    {
+      "label": "invalid-risk-level",
+      "valid": false,
+      "group_changes": {
+        "risk_level": "warn"
+      }
+    },
+    {
+      "label": "null-count",
+      "valid": false,
+      "group_changes": {
+        "count": null
+      }
+    },
+    {
+      "label": "negative-count",
+      "valid": false,
+      "group_changes": {
+        "count": -1
+      }
+    },
+    {
+      "label": "zero-count",
+      "valid": false,
+      "group_changes": {
+        "count": 0
+      }
+    },
+    {
+      "label": "boolean-count",
+      "valid": false,
+      "group_changes": {
+        "count": true
+      }
+    },
+    {
+      "label": "integral-real-count",
+      "valid": false,
+      "group_changes": {
+        "count": 3.0
+      }
+    },
+    {
+      "label": "fractional-count",
+      "valid": false,
+      "group_changes": {
+        "count": 2.5
+      }
+    },
+    {
+      "label": "string-count",
+      "valid": false,
+      "group_changes": {
+        "count": "3"
+      }
+    },
+    {
+      "label": "oversized-count",
+      "valid": false,
+      "group_changes": {
+        "count": 1001
+      }
+    },
+    {
+      "label": "extra-key",
+      "valid": false,
+      "group_changes": {
+        "extra": "synthetic"
+      }
+    },
+    {
+      "label": "missing-key",
+      "valid": false,
+      "remove_group_key": "rule_id"
+    },
+    {
+      "label": "duplicate-aggregation-key",
+      "valid": false,
+      "row_changes": {
+        "Groups": [
+          {
+            "rule_id": "AUTH-001",
+            "severity": "medium",
+            "risk_level": "medium",
+            "count": 2
+          },
+          {
+            "rule_id": "AUTH-001",
+            "severity": "medium",
+            "risk_level": "medium",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "label": "mismatched-total",
+      "valid": false,
+      "row_changes": {
+        "AlertCount": 3
+      }
+    },
+    {
+      "label": "more-than-128-distinct-groups",
+      "valid": false,
+      "generated_group_count": 129
+    },
+    {
+      "label": "128-distinct-groups",
+      "valid": true,
+      "generated_group_count": 128
+    },
+    {
+      "label": "valid-empty",
+      "valid": true,
+      "base": "empty"
+    }
+  ],
+  "kql_adversarial_identity_cases": [
+    {
+      "label": "valid-and-invalid-in-window",
+      "variants": [
+        {},
+        {
+          "AlertCount": null
+        }
+      ],
+      "integrity": {
+        "ingested_rows": 2,
+        "distinct_variants": 2,
+        "invalid_variants": 1,
+        "status": "conflicting-export-id"
+      },
+      "conflict_free_exports": 0
+    },
+    {
+      "label": "repeated-invalid-only",
+      "variants": [
+        {
+          "Groups": null
+        },
+        {
+          "Groups": null
+        }
+      ],
+      "integrity": {
+        "ingested_rows": 2,
+        "distinct_variants": 1,
+        "invalid_variants": 1,
+        "status": "invalid-stored-record"
+      },
+      "conflict_free_exports": 0
+    },
+    {
+      "label": "reordered-property-keys",
+      "variants": [
+        {},
+        {
+          "Groups": [
+            {
+              "count": 3,
+              "risk_level": "medium",
+              "severity": "medium",
+              "rule_id": "AUTH-001"
+            },
+            {
+              "count": 1,
+              "risk_level": "critical",
+              "severity": "high",
+              "rule_id": "FIM-004"
+            }
+          ]
+        }
+      ],
+      "integrity": {
+        "ingested_rows": 2,
+        "distinct_variants": 1,
+        "invalid_variants": 0,
+        "status": "identical-replay"
+      },
+      "conflict_free_exports": 1
+    },
+    {
+      "label": "changed-content-same-total",
+      "variants": [
+        {},
+        {
+          "Groups": [
+            {
+              "rule_id": "AUTH-002",
+              "severity": "medium",
+              "risk_level": "medium",
+              "count": 3
+            },
+            {
+              "rule_id": "FIM-004",
+              "severity": "high",
+              "risk_level": "critical",
+              "count": 1
+            }
+          ]
+        }
+      ],
+      "integrity": {
+        "ingested_rows": 2,
+        "distinct_variants": 2,
+        "invalid_variants": 0,
+        "status": "conflicting-export-id"
+      },
+      "conflict_free_exports": 0
+    },
+    {
+      "label": "invalid-at-window-cutoff",
+      "variants": [
+        {},
+        {
+          "TimeGenerated": "2026-11-21T00:00:00Z",
+          "Groups": null
+        }
+      ],
+      "integrity": {
+        "ingested_rows": 2,
+        "distinct_variants": 2,
+        "invalid_variants": 1,
+        "status": "conflicting-export-id"
+      },
+      "conflict_free_exports": 0
+    },
+    {
+      "label": "invalid-just-outside-window",
+      "variants": [
+        {},
+        {
+          "TimeGenerated": "2026-11-20T23:59:59.999999Z",
+          "Groups": null
+        }
+      ],
+      "integrity": {
+        "ingested_rows": 1,
+        "distinct_variants": 1,
+        "invalid_variants": 0,
+        "status": "single"
+      },
+      "conflict_free_exports": 1
+    },
+    {
+      "label": "one-valid-empty",
+      "variants": [
+        {
+          "Groups": [],
+          "AlertCount": 0
+        }
+      ],
+      "integrity": {
+        "ingested_rows": 1,
+        "distinct_variants": 1,
+        "invalid_variants": 0,
+        "status": "single"
+      },
+      "conflict_free_exports": 1
+    }
+  ]
 }
