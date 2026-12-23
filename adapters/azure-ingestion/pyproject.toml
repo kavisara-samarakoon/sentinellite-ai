@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sentinellite-azure-ingestion"
+version = "0.1.0.dev0"
+description = "Offline preview and approved SentinelLite Azure Logs Ingestion"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["sentinellite-ai==1.3.0b0"]
+
+[project.optional-dependencies]
+send = ["azure-identity==1.27.0", "azure-core==1.41.0", "msal==1.39.0"]
+
+[project.scripts]
+sentinellite-azure = "sentinellite_azure.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100

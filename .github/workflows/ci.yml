@@ -9,6 +9,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Python ${{ matrix.python-version }} / Packaging, Ruff, and Pytest
@@ -25,11 +28,141 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+
+      - name: Check committed Git whitespace
+        shell: bash
+        run: |
+          python -I - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          ZERO_SHA = "0" * 40
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def git(*args, **kwargs):
+              return subprocess.check_output(
+                  ["git", "--no-replace-objects", *args], text=True, **kwargs
+              ).strip()
+
+          def commit(value, label, *, allow_zero=False):
+              require(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value),
+                      f"Invalid SHA for {label}.")
+              if allow_zero and value == ZERO_SHA:
+                  return value
+              require(value != ZERO_SHA, f"Invalid zero SHA for {label}.")
+              try:
+                  object_type = git("cat-file", "-t", value, stderr=subprocess.DEVNULL)
+              except subprocess.CalledProcessError:
+                  raise SystemExit(f"Commit unavailable for {label}: {value}.") from None
+              require(object_type == "commit", f"Object for {label} is not a commit.")
+              return value
+
+          def require_history(*commits):
+              git("-c", "core.commitGraph=false", "rev-list", "--quiet", *commits)
+
+          def merge_base(left, right):
+              result = subprocess.run(
+                  ["git", "--no-replace-objects", "merge-base", "--all", left, right],
+                  text=True, capture_output=True,
+              )
+              bases = result.stdout.splitlines()
+              require(result.returncode == 0 and len(bases) == 1,
+                      "Expected one merge base; history is unrelated, unavailable, or ambiguous.")
+              return commit(bases[0], "merge base")
+
+          def check(label, start, end):
+              print(f"{label}: {start} -> {end}", flush=True)
+              subprocess.run(
+                  ["git", "--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv",
+                   "--check", start, end, "--"], check=True,
+              )
+              print(f"Whitespace check passed for {label}.")
+
+          def check_push(event, checkout):
+              ref = event["ref"]
+              require(isinstance(ref, str) and ref.startswith("refs/heads/")
+                      and ref == os.environ["GITHUB_REF"], "Unexpected push ref.")
+              git("check-ref-format", ref)
+              before = commit(event["before"], "push before", allow_zero=True)
+              after = commit(event["after"], "push after")
+              require(after == checkout, "Checkout SHA differs from push after SHA.")
+              created = before == ZERO_SHA
+              require(event["created"] is created and event["deleted"] is False,
+                      "Inconsistent push creation or deletion metadata.")
+              if not created:
+                  require_history(before, after)
+                  check("Push before to after", before, after)
+                  return
+
+              default = event["repository"]["default_branch"]
+              require(isinstance(default, str) and default, "Invalid default branch name.")
+              default_ref = f"refs/remotes/origin/{default}"
+              git("check-ref-format", default_ref)
+              require(default_ref != "refs/remotes/origin/HEAD", "Invalid default branch ref.")
+              default_tip = commit(git("show-ref", "--verify", "--hash", default_ref),
+                                   "fetched default branch")
+              print(f"Fetched default branch: {default_tip}")
+              require_history(default_tip, after)
+              if ref != f"refs/heads/{default}":
+                  check("New branch merge base to after", merge_base(default_tip, after), after)
+                  return
+
+              # Use an empty tree only when the new default is the sole fetched branch.
+              origin_refs = set(git("for-each-ref", "--format=%(refname)",
+                                    "refs/remotes/origin/").splitlines())
+              origin_refs.discard("refs/remotes/origin/HEAD")
+              require(default_tip == after and origin_refs == {default_ref},
+                      "Cannot establish an initial default-branch boundary.")
+              empty_tree = git("hash-object", "-t", "tree", "--stdin", input="")
+              check("Initial default branch empty tree to after", empty_tree, after)
+
+          def check_pull_request(event, checkout):
+              number = event["number"]
+              require(type(number) is int and number > 0
+                      and os.environ["GITHUB_REF"] == f"refs/pull/{number}/merge",
+                      "Expected a synthetic pull request merge ref.")
+              pull_request = event["pull_request"]
+              base = commit(pull_request["base"]["sha"], "pull request base")
+              head = commit(pull_request["head"]["sha"], "pull request head")
+              require_history(checkout, base, head)
+              parents = git("show", "-s", "--format=%P", checkout).split()
+              require(base != head and parents == [base, head],
+                      "Synthetic merge parents differ from the event base and head.")
+              check("Pull request merge base to head", merge_base(base, head), head)
+              check("Pull request base to synthetic merge", base, checkout)
+
+          try:
+              event_name = os.environ["GITHUB_EVENT_NAME"]
+              require(event_name in {"push", "pull_request"}, "Unsupported GitHub event.")
+              event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+              require(git("rev-parse", "--is-shallow-repository") == "false",
+                      "Committed whitespace validation requires full Git history.")
+              checkout = commit(os.environ["GITHUB_SHA"], "GitHub checkout")
+              require(git("rev-parse", "--verify", "HEAD") == checkout,
+                      "HEAD differs from the GitHub checkout SHA.")
+              print(f"Event: {event_name}; verified checkout: {checkout}", flush=True)
+              if event_name == "push":
+                  check_push(event, checkout)
+              else:
+                  check_pull_request(event, checkout)
+          except (KeyError, TypeError, ValueError, OSError):
+              raise SystemExit("Missing, unreadable, or malformed event metadata.") from None
+          except subprocess.CalledProcessError as error:
+              raise SystemExit(f"Git validation failed (exit {error.returncode}).") from None
+          PY
 
       - name: Upgrade pip
         run: python -m pip install --upgrade pip
@@ -51,6 +184,17 @@ jobs:
 
       - name: Run retained isolated design prototype tests
         run: PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider experiments/sent_c2/test_telemetry_prototype.py
+
+      - name: Run Ruff on Azure design and companion
+        run: ruff check --no-cache experiments/sent_c3 adapters/azure-ingestion
+
+      - name: Check Azure design and companion formatting
+        run: |
+          ruff --version
+          ruff format --no-cache --check adapters/azure-ingestion experiments/sent_c3/test_azure_design_fixtures.py
+
+      - name: Run Azure design simulation tests offline
+        run: python -m pytest -q -p no:cacheprovider experiments/sent_c3/test_azure_design_fixtures.py
 
       - name: Validate schema-v1 and historical report compatibility
         run: |
@@ -108,6 +252,7 @@ jobs:
               assert "sentinellite/reporting/telemetry.py" in names
               assert "sentinellite/reporting/telemetry_io.py" in names
               assert not any(name.startswith("experiments/") for name in names)
+              assert not any(name.startswith(("adapters/", "sentinellite_azure/")) for name in names)
               metadata_names = sorted(
                   name for name in names if name.endswith(".dist-info/METADATA")
               )
@@ -131,6 +276,71 @@ jobs:
 
           print("V1_BETA_WHEEL_METADATA_SMOKE: PASSED")
           PY
+
+      - name: Validate installed Azure companion wheels
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+        run: |
+          work="$(mktemp -d "${RUNNER_TEMP}/sentinellite-azure.XXXXXX")"
+          python -m build --wheel --outdir "$work/wheels" adapters/azure-ingestion
+          core_wheels=("$GITHUB_WORKSPACE"/dist/sentinellite_ai-*.whl)
+          companion_wheels=("$work"/wheels/sentinellite_azure_ingestion-*.whl)
+          test "${#core_wheels[@]}" -eq 1
+          test -f "${core_wheels[0]}"
+          test "${#companion_wheels[@]}" -eq 1
+          test -f "${companion_wheels[0]}"
+
+          python -m venv "$work/venv"
+          venv_python="$work/venv/bin/python"
+          unset PYTHONPATH PYTHONHOME
+          cd "$work"
+          "$venv_python" -IB -m pip install --report install.json \
+            "${core_wheels[0]}" "${companion_wheels[0]}[send]" pytest
+          "$venv_python" -IB -m pip check
+          "$venv_python" -IB - "${core_wheels[0]}" "${companion_wheels[0]}" <<'PY'
+          import hashlib
+          import json
+          import sys
+          import sysconfig
+          from importlib import metadata
+          from pathlib import Path
+
+          from sentinellite.reporting import telemetry, telemetry_io
+          from sentinellite_azure import cli, worker
+
+          site = Path(sysconfig.get_path("purelib")).resolve()
+          assert site.is_relative_to(Path(sys.prefix).resolve())
+          for name, version, wheel, modules in (
+              ("sentinellite-ai", "1.3.0b0", sys.argv[1], (telemetry, telemetry_io)),
+              ("sentinellite-azure-ingestion", "0.1.0.dev0", sys.argv[2], (cli, worker)),
+          ):
+              dist = metadata.distribution(name)
+              assert dist.version == version and Path(dist.locate_file("")).resolve() == site
+              digest = hashlib.sha256(Path(wheel).read_bytes()).hexdigest()
+              direct = json.loads(dist.read_text("direct_url.json"))
+              assert direct["url"] == Path(wheel).as_uri()
+              assert direct["archive_info"]["hashes"]["sha256"] == digest
+              installed_files = {Path(dist.locate_file(file)).resolve() for file in dist.files}
+              print(f"{name}=={version} {Path(wheel).name} sha256={digest}")
+              for module in modules:
+                  origin = Path(module.__file__).resolve()
+                  assert origin.is_relative_to(site) and origin in installed_files
+                  print(f"{module.__name__} {origin}")
+
+          core = metadata.distribution("sentinellite-ai")
+          assert all(not requirement.lower().startswith(("azure", "msal")) for requirement in core.requires)
+          for name, version in {"azure-identity": "1.27.0", "azure-core": "1.41.0", "msal": "1.39.0"}.items():
+              assert metadata.version(name) == version
+          print(f"Resolver selections on {sys.platform} (index dependencies are not hash-locked):")
+          for item in json.loads(Path("install.json").read_text())["install"]:
+              package = item["metadata"]
+              hashes = item["download_info"].get("archive_info", {}).get("hashes", {})
+              print(f"{package['name']}=={package['version']} {hashes}")
+          PY
+
+          "$work/venv/bin/sentinellite-azure" --help
+          "$venv_python" -IB -m pytest -q -p no:cacheprovider \
+            "$GITHUB_WORKSPACE/adapters/azure-ingestion/tests"
 
       - name: Validate wheel in an isolated environment
         run: |

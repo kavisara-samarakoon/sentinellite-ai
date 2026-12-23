@@ -1,0 +1,304 @@
+// SentinelLite AI — Duplicate-, Conflict-, & Invalid-Record-Aware KQL Design (SENT-C3)
+// Design candidates only; all queries below remain UNEXECUTED against live Azure.
+//
+// Trust boundary notes:
+// - "ConflictFreeEnvelopes" denotes records that pass Azure-side defensive checks and
+//   have no conflicting payload variants within QueryWindow. It does NOT prove
+//   cryptographic authenticity or complete local telemetry contract compliance.
+// - DCR projection alone does not enforce the full local telemetry contract.
+// - Duplicate copies or conflicting variants outside QueryWindow cannot be detected.
+// - Each section below is independently executable with its own declarations.
+
+// - Typed storage may normalize original JSON. In particular, typed int columns
+//   cannot recover distinctions lost before query time. Dynamic group counts are
+//   checked against their stored runtime type before conversion.
+// - Validation may expand groups per row. Analytical totals only expand groups
+//   after exact envelope deduplication and exclusion of whole invalid identities.
+//
+
+// -----------------------------------------------------------------------------
+// 1. Export-Level Audit (Independently Executable)
+// -----------------------------------------------------------------------------
+let QueryWindow = 7d;
+let Uuid4Pattern = @"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+let UtcPattern = @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{6})?Z$";
+let RuleIds = dynamic([
+    "AUTH-001", "AUTH-002", "AUTH-003", "PROC-001", "PROC-002", "PROC-003",
+    "NET-001", "NET-002", "NET-003", "FIM-001", "FIM-002", "FIM-003",
+    "FIM-004", "FIM-005", "FIM-006", "FIM-007", "FIM-008"
+]);
+let Levels = dynamic(["info", "low", "medium", "high", "critical"]);
+let WindowRows = SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(QueryWindow)
+| extend GroupCountLength = coalesce(array_length(Groups), -1)
+| extend ValidationGroups = iff(GroupCountLength between (1 .. 128), Groups, dynamic([null]))
+// The placeholder preserves empty, null, oversized and non-array rows through mv-apply.
+| mv-apply Group = ValidationGroups to typeof(dynamic) on (
+    extend
+        RuleId = tostring(Group.rule_id),
+        Severity = tostring(Group.severity),
+        RiskLevel = tostring(Group.risk_level),
+        GroupCount = tolong(Group.count)
+    | extend GroupValid = coalesce(
+        gettype(Group) == "dictionary"
+        and array_length(bag_keys(Group)) == 4
+        and gettype(Group.rule_id) == "string" and set_has_element(RuleIds, RuleId)
+        and gettype(Group.severity) == "string" and set_has_element(Levels, Severity)
+        and gettype(Group.risk_level) == "string" and set_has_element(Levels, RiskLevel)
+        and gettype(Group.count) in ("int", "long")
+        and GroupCount between (1 .. 1000),
+        false
+    )
+    | summarize
+        ValidOccurrences = countif(GroupValid),
+        KeyTotal = sumif(GroupCount, GroupValid)
+        by RuleId, Severity, RiskLevel
+    | summarize
+        ValidGroups = sum(ValidOccurrences),
+        UniqueValidKeys = countif(ValidOccurrences > 0),
+        GroupTotal = sum(KeyTotal)
+)
+| extend IsStructurallyValid = coalesce(
+    isnotnull(SchemaVersion) and SchemaVersion == 1
+    and OutputType == "sentinellite_telemetry"
+    and ExportId matches regex Uuid4Pattern
+    and ExportedAt matches regex UtcPattern and isnotnull(todatetime(ExportedAt))
+    and isnotnull(AlertCount) and AlertCount between (0 .. 1000)
+    and GroupCountLength between (0 .. 128)
+    and ValidGroups == GroupCountLength and UniqueValidKeys == GroupCountLength
+    and GroupTotal == AlertCount,
+    false
+)
+| project TimeGenerated, SchemaVersion, OutputType, ExportId, ExportedAt, AlertCount,
+    Groups, GroupCountLength, IsStructurallyValid, CanonicalGroupsJson = dynamic_to_json(Groups);
+WindowRows
+| summarize
+    VariantRowCount = count(),
+    LatestTimeGenerated = max(TimeGenerated)
+    by ExportId, SchemaVersion, OutputType, ExportedAt, AlertCount,
+       CanonicalGroupsJson, IsStructurallyValid
+| summarize
+    IngestedRowCount = sum(VariantRowCount),
+    DistinctPayloadVariants = count(),
+    InvalidVariantCount = countif(not(IsStructurallyValid)),
+    LatestTimeGenerated = max(LatestTimeGenerated)
+    by ExportId
+| extend IntegrityStatus = case(
+    DistinctPayloadVariants > 1, "conflicting-export-id",
+    InvalidVariantCount > 0, "invalid-stored-record",
+    IngestedRowCount == 1, "single",
+    "identical-replay"
+)
+| order by ExportId asc;
+
+// -----------------------------------------------------------------------------
+// 2. Conflict-Free Export-Level Statistics (Independently Executable)
+// -----------------------------------------------------------------------------
+let QueryWindow = 7d;
+let Uuid4Pattern = @"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+let UtcPattern = @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{6})?Z$";
+let RuleIds = dynamic([
+    "AUTH-001", "AUTH-002", "AUTH-003", "PROC-001", "PROC-002", "PROC-003",
+    "NET-001", "NET-002", "NET-003", "FIM-001", "FIM-002", "FIM-003",
+    "FIM-004", "FIM-005", "FIM-006", "FIM-007", "FIM-008"
+]);
+let Levels = dynamic(["info", "low", "medium", "high", "critical"]);
+let WindowRows = SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(QueryWindow)
+| extend GroupCountLength = coalesce(array_length(Groups), -1)
+| extend ValidationGroups = iff(GroupCountLength between (1 .. 128), Groups, dynamic([null]))
+// The placeholder preserves empty, null, oversized and non-array rows through mv-apply.
+| mv-apply Group = ValidationGroups to typeof(dynamic) on (
+    extend
+        RuleId = tostring(Group.rule_id),
+        Severity = tostring(Group.severity),
+        RiskLevel = tostring(Group.risk_level),
+        GroupCount = tolong(Group.count)
+    | extend GroupValid = coalesce(
+        gettype(Group) == "dictionary"
+        and array_length(bag_keys(Group)) == 4
+        and gettype(Group.rule_id) == "string" and set_has_element(RuleIds, RuleId)
+        and gettype(Group.severity) == "string" and set_has_element(Levels, Severity)
+        and gettype(Group.risk_level) == "string" and set_has_element(Levels, RiskLevel)
+        and gettype(Group.count) in ("int", "long")
+        and GroupCount between (1 .. 1000),
+        false
+    )
+    | summarize
+        ValidOccurrences = countif(GroupValid),
+        KeyTotal = sumif(GroupCount, GroupValid)
+        by RuleId, Severity, RiskLevel
+    | summarize
+        ValidGroups = sum(ValidOccurrences),
+        UniqueValidKeys = countif(ValidOccurrences > 0),
+        GroupTotal = sum(KeyTotal)
+)
+| extend IsStructurallyValid = coalesce(
+    isnotnull(SchemaVersion) and SchemaVersion == 1
+    and OutputType == "sentinellite_telemetry"
+    and ExportId matches regex Uuid4Pattern
+    and ExportedAt matches regex UtcPattern and isnotnull(todatetime(ExportedAt))
+    and isnotnull(AlertCount) and AlertCount between (0 .. 1000)
+    and GroupCountLength between (0 .. 128)
+    and ValidGroups == GroupCountLength and UniqueValidKeys == GroupCountLength
+    and GroupTotal == AlertCount,
+    false
+)
+| project TimeGenerated, SchemaVersion, OutputType, ExportId, ExportedAt, AlertCount,
+    Groups, GroupCountLength, IsStructurallyValid, CanonicalGroupsJson = dynamic_to_json(Groups);
+let AllVariants = WindowRows
+| summarize Groups = take_any(Groups) by ExportId, SchemaVersion, OutputType, ExportedAt,
+    AlertCount, CanonicalGroupsJson, IsStructurallyValid;
+let ExcludedIds = AllVariants
+| summarize VariantCount = count(), InvalidCount = countif(not(IsStructurallyValid)) by ExportId
+| where VariantCount > 1 or InvalidCount > 0
+| project ExportId;
+let ConflictFreeEnvelopes = AllVariants
+| join kind=leftanti (ExcludedIds) on ExportId;
+ConflictFreeEnvelopes
+| summarize
+    ConflictFreeExports = count(),
+    ConflictFreeEmptyExports = countif(AlertCount == 0),
+    TotalConflictFreeAlerts = sum(AlertCount);
+
+// -----------------------------------------------------------------------------
+// 3. Conflict-Free Group-Level Totals (Independently Executable)
+// -----------------------------------------------------------------------------
+let QueryWindow = 7d;
+let Uuid4Pattern = @"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+let UtcPattern = @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{6})?Z$";
+let RuleIds = dynamic([
+    "AUTH-001", "AUTH-002", "AUTH-003", "PROC-001", "PROC-002", "PROC-003",
+    "NET-001", "NET-002", "NET-003", "FIM-001", "FIM-002", "FIM-003",
+    "FIM-004", "FIM-005", "FIM-006", "FIM-007", "FIM-008"
+]);
+let Levels = dynamic(["info", "low", "medium", "high", "critical"]);
+let WindowRows = SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(QueryWindow)
+| extend GroupCountLength = coalesce(array_length(Groups), -1)
+| extend ValidationGroups = iff(GroupCountLength between (1 .. 128), Groups, dynamic([null]))
+// The placeholder preserves empty, null, oversized and non-array rows through mv-apply.
+| mv-apply Group = ValidationGroups to typeof(dynamic) on (
+    extend
+        RuleId = tostring(Group.rule_id),
+        Severity = tostring(Group.severity),
+        RiskLevel = tostring(Group.risk_level),
+        GroupCount = tolong(Group.count)
+    | extend GroupValid = coalesce(
+        gettype(Group) == "dictionary"
+        and array_length(bag_keys(Group)) == 4
+        and gettype(Group.rule_id) == "string" and set_has_element(RuleIds, RuleId)
+        and gettype(Group.severity) == "string" and set_has_element(Levels, Severity)
+        and gettype(Group.risk_level) == "string" and set_has_element(Levels, RiskLevel)
+        and gettype(Group.count) in ("int", "long")
+        and GroupCount between (1 .. 1000),
+        false
+    )
+    | summarize
+        ValidOccurrences = countif(GroupValid),
+        KeyTotal = sumif(GroupCount, GroupValid)
+        by RuleId, Severity, RiskLevel
+    | summarize
+        ValidGroups = sum(ValidOccurrences),
+        UniqueValidKeys = countif(ValidOccurrences > 0),
+        GroupTotal = sum(KeyTotal)
+)
+| extend IsStructurallyValid = coalesce(
+    isnotnull(SchemaVersion) and SchemaVersion == 1
+    and OutputType == "sentinellite_telemetry"
+    and ExportId matches regex Uuid4Pattern
+    and ExportedAt matches regex UtcPattern and isnotnull(todatetime(ExportedAt))
+    and isnotnull(AlertCount) and AlertCount between (0 .. 1000)
+    and GroupCountLength between (0 .. 128)
+    and ValidGroups == GroupCountLength and UniqueValidKeys == GroupCountLength
+    and GroupTotal == AlertCount,
+    false
+)
+| project TimeGenerated, SchemaVersion, OutputType, ExportId, ExportedAt, AlertCount,
+    Groups, GroupCountLength, IsStructurallyValid, CanonicalGroupsJson = dynamic_to_json(Groups);
+let AllVariants = WindowRows
+| summarize Groups = take_any(Groups) by ExportId, SchemaVersion, OutputType, ExportedAt,
+    AlertCount, CanonicalGroupsJson, IsStructurallyValid;
+let ExcludedIds = AllVariants
+| summarize VariantCount = count(), InvalidCount = countif(not(IsStructurallyValid)) by ExportId
+| where VariantCount > 1 or InvalidCount > 0
+| project ExportId;
+let ConflictFreeEnvelopes = AllVariants
+| join kind=leftanti (ExcludedIds) on ExportId;
+ConflictFreeEnvelopes
+| mv-expand Group = Groups
+| extend
+    RuleId = tostring(Group.rule_id),
+    Severity = tostring(Group.severity),
+    RiskLevel = tostring(Group.risk_level),
+    GroupCount = tolong(Group.count)
+| summarize ConflictFreeAlerts = sum(GroupCount) by RuleId, Severity, RiskLevel
+| order by RuleId asc, Severity asc, RiskLevel asc;
+
+// -----------------------------------------------------------------------------
+// 4. Invalid / Unsupported Stored Record Inspection (Independently Executable)
+// -----------------------------------------------------------------------------
+let QueryWindow = 7d;
+let Uuid4Pattern = @"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+let UtcPattern = @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{6})?Z$";
+let RuleIds = dynamic([
+    "AUTH-001", "AUTH-002", "AUTH-003", "PROC-001", "PROC-002", "PROC-003",
+    "NET-001", "NET-002", "NET-003", "FIM-001", "FIM-002", "FIM-003",
+    "FIM-004", "FIM-005", "FIM-006", "FIM-007", "FIM-008"
+]);
+let Levels = dynamic(["info", "low", "medium", "high", "critical"]);
+let WindowRows = SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(QueryWindow)
+| extend GroupCountLength = coalesce(array_length(Groups), -1)
+| extend ValidationGroups = iff(GroupCountLength between (1 .. 128), Groups, dynamic([null]))
+// The placeholder preserves empty, null, oversized and non-array rows through mv-apply.
+| mv-apply Group = ValidationGroups to typeof(dynamic) on (
+    extend
+        RuleId = tostring(Group.rule_id),
+        Severity = tostring(Group.severity),
+        RiskLevel = tostring(Group.risk_level),
+        GroupCount = tolong(Group.count)
+    | extend GroupValid = coalesce(
+        gettype(Group) == "dictionary"
+        and array_length(bag_keys(Group)) == 4
+        and gettype(Group.rule_id) == "string" and set_has_element(RuleIds, RuleId)
+        and gettype(Group.severity) == "string" and set_has_element(Levels, Severity)
+        and gettype(Group.risk_level) == "string" and set_has_element(Levels, RiskLevel)
+        and gettype(Group.count) in ("int", "long")
+        and GroupCount between (1 .. 1000),
+        false
+    )
+    | summarize
+        ValidOccurrences = countif(GroupValid),
+        KeyTotal = sumif(GroupCount, GroupValid)
+        by RuleId, Severity, RiskLevel
+    | summarize
+        ValidGroups = sum(ValidOccurrences),
+        UniqueValidKeys = countif(ValidOccurrences > 0),
+        GroupTotal = sum(KeyTotal)
+)
+| extend IsStructurallyValid = coalesce(
+    isnotnull(SchemaVersion) and SchemaVersion == 1
+    and OutputType == "sentinellite_telemetry"
+    and ExportId matches regex Uuid4Pattern
+    and ExportedAt matches regex UtcPattern and isnotnull(todatetime(ExportedAt))
+    and isnotnull(AlertCount) and AlertCount between (0 .. 1000)
+    and GroupCountLength between (0 .. 128)
+    and ValidGroups == GroupCountLength and UniqueValidKeys == GroupCountLength
+    and GroupTotal == AlertCount,
+    false
+)
+| project TimeGenerated, SchemaVersion, OutputType, ExportId, ExportedAt, AlertCount,
+    Groups, GroupCountLength, IsStructurallyValid, CanonicalGroupsJson = dynamic_to_json(Groups);
+WindowRows
+| where not(IsStructurallyValid)
+| project TimeGenerated, ExportId, SchemaVersion, OutputType, ExportedAt, AlertCount, GroupCountLength
+| order by TimeGenerated desc;
+
+// -----------------------------------------------------------------------------
+// 5. Observed Cost Verification Query (Independently Executable)
+// -----------------------------------------------------------------------------
+let CostWindow = 24h;
+SentinelLiteTelemetry_CL
+| where TimeGenerated >= ago(CostWindow)
+| summarize Rows = count(), BilledBytes = sum(_BilledSize) by _IsBillable;
